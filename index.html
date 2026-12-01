@@ -1,0 +1,40 @@
+<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Portafoglio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;display:flex;min-height:100vh;background:#fcfaf7;color:#151a32;font:16px Inter,system-ui,sans-serif}aside{width:215px;padding:32px 18px;border-right:1px solid #ddd9d1}strong{font-size:23px}b{color:#087746}nav,form,label{display:grid;gap:10px}nav{margin-top:32px}button,input,select{font:inherit;border:1px solid #dbdbd5;background:white;border-radius:8px;padding:10px}button{cursor:pointer}nav button{text-align:left;border:0;background:transparent}.active{background:#d9eedf;color:#075834}main{min-width:0;flex:1;padding:30px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}h1{font-size:38px;margin:0}h2{font-size:19px}.primary{background:#065d38;color:white}.cards,.charts{display:grid;gap:16px;margin:20px 0}.cards{grid-template-columns:repeat(3,1fr)}.charts{grid-template-columns:2fr 1fr}article{background:#fffdfa;border:1px solid #dfded7;border-radius:15px;padding:22px;overflow:auto}output{display:block;font-size:clamp(21px,3vw,38px);font-weight:700;margin-top:10px}svg{width:100%;height:160px}.ring{width:120px;height:120px;margin:auto;border-radius:50%;mask:radial-gradient(circle,transparent 49%,black 50%)}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:12px;border-bottom:1px solid #eee}th{background:#f4f1ec}dialog{border:1px solid #ddd;border-radius:14px;width:min(400px,95vw)}[hidden]{display:none!important}@media(max-width:780px){body{display:block}aside{width:auto;padding:12px}nav{display:flex;margin-top:10px}main{padding:14px}.cards,.charts{grid-template-columns:1fr}h1{font-size:27px}}
+</style><aside><strong><b>◆</b> Portafoglio</strong><nav></nav></aside><main><header><h1>Panoramica</h1><button class="primary" id="add">＋ Nuovo movimento</button></header><section id="overview"><div class="cards"><article>Valore del portafoglio<output></output></article><article>Capitale versato netto<output></output></article><article>Guadagno totale<output></output></article></div><div class="charts"><article><div class="row"><h2>Andamento del portafoglio</h2><select id="period" aria-label="Periodo"><option value="0">Tutto</option><option value="30">1 mese</option><option value="365">1 anno</option></select></div><svg viewBox="0 0 600 160" aria-label="Andamento del portafoglio"><polyline fill="none" stroke="#078449" stroke-width="3"/><circle r="4" fill="#078449"/></svg><small id="range"></small></article><article><h2>Allocazione</h2><div class="ring"></div><div id="legend"></div></article></div></section><article><h2 id="heading"></h2><table></table><p id="empty"></p></article></main>
+<dialog><form><h2>Nuovo movimento</h2><label>Data<input name="day" type="date" required></label><label>Tipo<select name="kind"></select></label><label>Nome o ticker<input name="symbol" maxlength="80"></label><label>Categoria<select name="category"><option>ETF</option><option>Azioni</option><option>Obbligazioni</option></select></label><label>Quantità<input name="qty" type="number" min="0.00000001" step="any"></label><label><span id="amount"></span><input name="price" type="number" min="0.00000001" step="any" required></label><p role="alert"></p><div class="row"><button type="button" id="cancel">Annulla</button><button class="primary">Salva</button></div></form></dialog>
+<script>
+const $=s=>document.querySelector(s), euro=n=>n.toLocaleString('it-IT',{style:'currency',currency:'EUR'}), form=$('form'), f=form.elements;
+let state,page='Panoramica';
+for(const name of ['Panoramica','Posizioni','Movimenti']){
+ const b=document.createElement('button');b.textContent=name;b.onclick=()=>{page=name;render()};$('nav').append(b)
+}
+function render(){
+ const {cash,paid,assets,history,events}=state,positions=Object.entries(assets).filter(([,a])=>a.qty>0),total=Object.values(history).at(-1)||0;
+ $('h1').textContent=page;$('#overview').hidden=page!=='Panoramica';
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===page));
+ document.querySelectorAll('output').forEach((o,i)=>o.textContent=euro([total,paid,total-paid][i]));
+ const days=Number($('#period').value),points=Object.entries(history).filter(([d])=>!days||Date.parse(d)>=Date.now()-days*86400000);
+ const vals=points.map(p=>p[1]),lo=Math.min(...vals),hi=Math.max(...vals),first=Date.parse(points[0]?.[0]),last=Date.parse(points.at(-1)?.[0]);
+ const coords=points.map(([d,v])=>[8+584*(Date.parse(d)-first)/(last-first||1),145-130*(v-lo)/(hi-lo||1)]);
+ $('polyline').setAttribute('points',coords.join(' '));$('circle').style.display=coords.length?'':'none';
+ if(coords.length){$('circle').setAttribute('cx',coords.at(-1)[0]);$('circle').setAttribute('cy',coords.at(-1)[1])}
+ $('#range').textContent=points.length?points[0][0]+' → '+points.at(-1)[0]+' · '+euro(lo)+' – '+euro(hi):'Nessun movimento nel periodo';
+ const groups={ETF:0,Azioni:0,Obbligazioni:0,Liquidità:cash};positions.forEach(([,a])=>groups[a.category]+=a.qty*a.price);
+ let start=0,stops=[];$('#legend').replaceChildren();
+ Object.entries(groups).forEach(([name,value],i)=>{if(value<=0)return;const pct=value/total*100,color=['#09834d','#855bcc','#537cac','#b997dc'][i];stops.push(color+' '+start+'% '+(start+pct)+'%');start+=pct;let p=document.createElement('p');p.textContent=name+' · '+pct.toFixed(1)+'%';$('#legend').append(p)});
+ $('.ring').style.background=stops.length?'conic-gradient('+stops.join(',')+')':'#e5e3de';
+ const ledger=page==='Movimenti',table=$('table');$('#heading').textContent=ledger?'Storico movimenti':'Posizioni';table.replaceChildren();
+ const rows=ledger?events.slice().reverse().map(([d,k,s,c,q,p])=>[d,k,s||'—',q||'—',euro(p)]):positions.map(([s,a])=>[s,a.category,a.qty,euro(a.price),euro(a.qty*a.price)]);
+ const headers=ledger?['Data','Tipo','Strumento','Quantità','Importo o prezzo']:['Strumento','Categoria','Quantità','Prezzo','Valore'];
+ for(const [i,row] of [headers,...rows].entries()){const tr=table.insertRow();for(const val of row){const cell=document.createElement(i?'td':'th');cell.textContent=val;tr.append(cell)}}
+ $('#empty').textContent=rows.length?'':events.length?'Nessuna posizione aperta.':'Registra il primo versamento per iniziare.';
+}
+async function load(){const r=await fetch('/api');state=await r.json();render()}
+$('#period').onchange=render;
+for(const k of ['Versamento','Acquisto','Vendita','Quotazione','Dividendo','Prelievo'])f.kind.add(new Option(k,k));
+function fields(){const asset=['Acquisto','Vendita','Quotazione'].includes(f.kind.value);for(const key of ['symbol','category','qty']){const show=asset&&(key!=='qty'||f.kind.value!=='Quotazione');f[key].parentNode.hidden=!show;f[key].required=show}$('#amount').textContent=asset?'Prezzo unitario (€)':'Importo (€)'}
+f.kind.onchange=fields;$('#add').onclick=()=>{form.reset();f.day.valueAsDate=new Date();fields();$('[role=alert]').textContent='';$('dialog').showModal()};$('#cancel').onclick=()=>$('dialog').close();
+form.onsubmit=async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;try{const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(form)))});if(!r.ok)throw Error((await r.json()).error);$('dialog').close();await load()}catch(err){$('[role=alert]').textContent=err.message}finally{button.disabled=false}};
+load().catch(()=>$('#empty').textContent='Impossibile caricare il portafoglio.');
+</script></html>
