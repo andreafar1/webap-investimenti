@@ -88,4 +88,4 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(json.dumps({"error":str(exc)}).encode(),status=400)
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("0.0.0.0",8080),Handler).serve_forever()
+    ThreadingHTTPServer((os.getenv("HOST", "127.0.0.1"), int(os.getenv("PORT", "8080"))),Handler).serve_forever()
